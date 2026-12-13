@@ -1,11 +1,10 @@
 from logging.config import fileConfig
-import os
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 from dotenv import load_dotenv
 
-from app.database import Base
+from app.database import Base, DATABASE_URL
 from app import models  # noqa: F401
 
 load_dotenv()
@@ -15,7 +14,8 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
-config.set_main_option("sqlalchemy.url", os.getenv("DATABASE_URL", "postgresql://localhost/watershedos"))
+# Alembic treats % as ConfigParser interpolation.
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
