@@ -2,18 +2,671 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>WatershedOS</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+    <title>WatershedOS | Watershed monitoring and restoration for East Africa</title>
+    <meta
+      name="description"
+      content="WatershedOS tracks watershed degradation from satellite data and helps teams plan and follow restoration work across East Africa."
+    />
+    <meta name="theme-color" content="#061a23" />
+    <meta name="color-scheme" content="light" />
+    <meta name="application-name" content="WatershedOS" />
+    <meta name="apple-mobile-web-app-title" content="WatershedOS" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- Social sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="WatershedOS" />
+    <meta property="og:title" content="WatershedOS" />
+    <meta
+      property="og:description"
+      content="Satellite-based watershed degradation monitoring and restoration tracking for East Africa."
+    />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="WatershedOS" />
+
+    <!-- Favicon (inline SVG, no extra file needed) -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23061a23'/%3E%3Cpath d='M32 11c9 12 15 19 15 28a15 15 0 0 1-30 0c0-9 6-16 15-28z' fill='%233fb6a8'/%3E%3Cpath d='M21 41c5-5 9 4 14 0s7-3 9-1' fill='none' stroke='%23061a23' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+
+    <!-- Faster fonts and maps -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://api.mapbox.com" crossorigin />
+    <link rel="dns-prefetch" href="https://events.mapbox.com" />
+
+    <!-- Fonts: Fraunces for headings, Source Sans 3 for text -->
     <link
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
-    <link href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="stylesheet" />
+    <link id="mapbox-css" href="https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css" rel="stylesheet" />
+
+    <style>
+      /* ================= Page foundation ================= */
+      :root {
+        --ink: #061a23;
+        --basin: #0c2f3d;
+        --glacier: #e6f0ee;
+        --river: #3fb6a8;
+        --silt: #c9a36a;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+        scroll-behavior: smooth;
+        background: var(--ink);
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        font-family: "Source Sans 3", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      ::selection {
+        background: var(--river);
+        color: var(--ink);
+      }
+      :focus-visible {
+        outline: 3px solid var(--river);
+        outline-offset: 2px;
+      }
+
+      /* ================= Startup screen ================= */
+      .boot {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        color: var(--glacier);
+        font-variant-numeric: tabular-nums;
+        touch-action: none;
+        background:
+          radial-gradient(ellipse 60% 55% at 66% 38%, rgba(63, 182, 168, 0.14) 0%, rgba(63, 182, 168, 0) 70%),
+          radial-gradient(ellipse 50% 50% at 22% 78%, rgba(201, 163, 106, 0.09) 0%, rgba(201, 163, 106, 0) 70%),
+          linear-gradient(180deg, #08232f 0%, var(--ink) 100%);
+        transition: opacity 0.7s ease, visibility 0.7s;
+      }
+      .boot.boot-out {
+        opacity: 0;
+        visibility: hidden;
+      }
+      /* Live terrain: contour lines below, flowing water above */
+      .boot-canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 1.4s ease;
+      }
+      .boot.has-terrain .boot-canvas {
+        opacity: 1;
+      }
+      .boot-scrim {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        pointer-events: none;
+        background: radial-gradient(ellipse 46% 42% at 50% 46%, rgba(6, 26, 35, 0.78) 0%, rgba(6, 26, 35, 0) 100%);
+      }
+
+      .boot-main {
+        position: relative;
+        flex: 1 0 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 56px 24px 24px;
+        text-align: center;
+        pointer-events: none;
+        transition: transform 0.7s ease;
+      }
+      .boot-main button {
+        pointer-events: auto;
+      }
+      .boot.boot-out .boot-main {
+        transform: translateY(-10px);
+      }
+      .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+      .wm{display:block;width:min(88vw,620px);height:auto;overflow:visible}
+      .wm-o{fill:none;stroke:rgba(230,240,238,.75);stroke-width:1.2}
+      .wm-water{transform:translateY(112px);transition:transform .9s cubic-bezier(.3,.7,.2,1)}
+      .wm-wave{fill:#3fb6a8;animation:wm-slide 3.2s linear infinite}
+      .wm-wave2{fill-opacity:.45;animation-duration:5.4s;animation-direction:reverse}
+      @keyframes wm-slide{to{transform:translateX(-120px)}}
+      @media (prefers-reduced-motion:reduce){.wm-wave{animation:none}.wm-water{transition:none}}
+      .boot-name { margin: 0; }
+      .boot-tagline {
+        margin: 22px 0 0;
+        max-width: 40ch;
+        font-size: clamp(1.0625rem, 2.4vw, 1.25rem);
+        line-height: 1.45;
+        color: rgba(230, 240, 238, 0.8);
+      }
+      .boot-retry {
+        display: none;
+        margin-top: 22px;
+        padding: 11px 26px;
+        font: 600 1rem "Source Sans 3", system-ui, sans-serif;
+        color: var(--glacier);
+        background: rgba(6, 26, 35, 0.6);
+        border: 1px solid var(--river);
+        border-radius: 999px;
+        cursor: pointer;
+      }
+      .boot-retry:hover {
+        background: rgba(63, 182, 168, 0.2);
+      }
+      .boot.boot-failed .boot-retry {
+        display: inline-block;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        .boot,
+        .boot-main,
+        .boot-canvas {
+          transition: none;
+        }
+      }
+    </style>
   </head>
+
   <body class="bg-watershed-mist text-watershed-deep">
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+
+    <!-- Startup screen sits beside #root so it can fade out after React has rendered -->
+    <div class="boot" id="boot" role="status" aria-live="polite">
+      <canvas class="boot-canvas" id="boot-contours" aria-hidden="true"></canvas>
+      <canvas class="boot-canvas" id="boot-trails" aria-hidden="true"></canvas>
+      <div class="boot-scrim"></div>
+
+      <div class="boot-main">
+        <h1 class="boot-name"><span class="sr">WatershedOS</span>
+        <svg class="wm" viewBox="0 0 760 140" aria-hidden="true">
+          <defs>
+            <clipPath id="wmClip"><text x="4" y="112" font-family="Fraunces, Georgia, serif" font-size="118" font-weight="500" letter-spacing="-2">WatershedOS</text></clipPath>
+          </defs>
+          <g clip-path="url(#wmClip)">
+            <g class="wm-water" id="wm-water">
+              <path class="wm-wave wm-wave2" />
+              <path class="wm-wave" />
+            </g>
+          </g>
+          <text class="wm-o" x="4" y="112" font-family="Fraunces, Georgia, serif" font-size="118" font-weight="500" letter-spacing="-2">WatershedOS</text>
+        </svg></h1>
+        <p class="boot-tagline" id="boot-note">Watershed intelligence for East Africa</p>
+
+        <button class="boot-retry" id="boot-retry" type="button">Reload</button>
+      </div>
+
+      </div>
+
+    <noscript>
+      <div style="position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 24px; background: #061a23; color: #e6f0ee; font-family: system-ui, sans-serif; text-align: center">
+        WatershedOS needs JavaScript to run. Turn it on in your browser and reload the page.
+      </div>
+    </noscript>
+
+    <!-- Startup checks: each stage is marked by a real browser signal, never a timer -->
+    <script>
+      (function () {
+        var boot = document.getElementById("boot");
+        var root = document.getElementById("root");
+        var note = document.getElementById("boot-note");
+        var water = document.getElementById("wm-water");
+        (function(){var d="M0 0 q30 -9 60 0",i;for(i=0;i<15;i++)d+=" t60 0";d+=" L960 170 L0 170Z";
+        var w=document.querySelectorAll(".wm-wave");for(i=0;i<w.length;i++)w[i].setAttribute("d",d);})();
+        var started = new Date().getTime();
+        var total = 4;
+        var ready = {};
+        var readyCount = 0;
+        var hidden = false;
+
+        function setLevel(f) {
+          if (water) water.style.transform = "translateY(" + (112 - 98 * f) + "px)";
+        }
+
+        function done(key) {
+          if (ready[key]) return;
+          ready[key] = true;
+          readyCount += 1;
+          var li = document.querySelector('[data-stage="' + key + '"]');
+          if (li && li.className.indexOf("is-done") === -1) li.className += " is-done";
+          setLevel(readyCount / total);
+        }
+
+        function hide() {
+          if (hidden) return;
+          hidden = true;
+          // Let the bar reach full and keep the screen up briefly so it never flashes
+          var wait = Math.max(0, 900 - (new Date().getTime() - started));
+          setTimeout(function () {
+            boot.className += " boot-out";
+            setTimeout(function () {
+              if (window.__bootStop) window.__bootStop();
+              if (boot.parentNode) boot.parentNode.removeChild(boot);
+            }, 800);
+          }, wait);
+        }
+
+        function fail(message) {
+          if (hidden) return;
+          note.textContent = message;
+          boot.className += " boot-failed";
+        }
+
+        done("interface");
+
+        // Typography
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(function () { done("fonts"); });
+        }
+        window.addEventListener("load", function () { done("fonts"); });
+
+        // Map engine styles
+        var mapCss = document.getElementById("mapbox-css");
+        var mapReady = false;
+        try { mapReady = !!(mapCss && mapCss.sheet); } catch (e) {}
+        if (!mapCss || mapReady) {
+          done("map");
+        } else {
+          mapCss.addEventListener("load", function () { done("map"); });
+          mapCss.addEventListener("error", function () { done("map"); });
+        }
+
+        // Application
+        function appMounted() {
+          done("app");
+          setLevel(1);
+          hide();
+        }
+        if (root.childNodes.length) {
+          appMounted();
+        } else if (window.MutationObserver) {
+          new MutationObserver(function (_, observer) {
+            if (root.childNodes.length) {
+              observer.disconnect();
+              appMounted();
+            }
+          }).observe(root, { childList: true });
+        }
+
+        // Slow connection hint, then a clear message if nothing has loaded
+        setTimeout(function () {
+          if (!hidden) note.textContent = "Still loading. This can take longer on a slow connection.";
+        }, 8000);
+        setTimeout(function () {
+          fail("WatershedOS did not start. Check your connection and reload.");
+        }, 25000);
+
+        window.__bootFail = function (message) {
+          fail(message || "WatershedOS could not load. Check your connection and reload.");
+        };
+        document.getElementById("boot-retry").addEventListener("click", function () {
+          location.reload();
+        });
+      })();
+    </script>
+
+    <!-- Live terrain: procedural landscape, contour lines and downhill water particles -->
+    <script>
+      (function () {
+        try {
+          var boot = document.getElementById("boot");
+          var cC = document.getElementById("boot-contours");
+          var cT = document.getElementById("boot-trails");
+          if (!boot || !cC || !cT || !cC.getContext || !window.Float32Array) return;
+          var cx = cC.getContext("2d");
+          var tx = cT.getContext("2d");
+          if (!cx || !tx) return;
+
+          var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+          var CELL = 6, LEVELS = 16, POOL = 220;
+          var W = 0, H = 0, dpr = 1, cols = 0, rows = 0;
+          var hgt, gradX, gradY;
+          var parts = [], baseCount = 0, active = 0, ringPos = 0;
+          var raf = 0, running = false, stopped = false, lastT = 0, slow = 0;
+          var gsx = 0, gsy = 0, resizeTimer = 0, labeled = false;
+
+          // ---- noise ----
+          var imul = Math.imul || function (a, b) {
+            var ah = (a >>> 16) & 0xffff, al = a & 0xffff, bh = (b >>> 16) & 0xffff, bl = b & 0xffff;
+            return (al * bl + (((ah * bl + al * bh) << 16) >>> 0)) | 0;
+          };
+          function hash(ix, iy) {
+            var n = (imul(ix, 374761393) + imul(iy, 668265263)) | 0;
+            n = imul(n ^ (n >>> 13), 1274126177);
+            return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+          }
+          function vnoise(x, y) {
+            var ix = Math.floor(x), iy = Math.floor(y);
+            var fx = x - ix, fy = y - iy;
+            fx = fx * fx * (3 - 2 * fx);
+            fy = fy * fy * (3 - 2 * fy);
+            var a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1);
+            return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+          }
+          function fbm(x, y) {
+            var s = 0, amp = 0.5, i;
+            for (i = 0; i < 4; i++) {
+              s += amp * vnoise(x, y);
+              x = x * 2.03 + 11.7;
+              y = y * 2.03 + 5.3;
+              amp *= 0.5;
+            }
+            return s;
+          }
+          // Rolling hills tilted into one large basin, so rain gathers into catchments
+          function terrain(px, py) {
+            var s = Math.max(W, H) / 3.4;
+            var dx = px / W - 0.36, dy = py / H - 0.72;
+            return fbm(px / s + 7.3, py / s + 2.1) + 0.95 * (dx * dx + dy * dy);
+          }
+
+          // ---- build terrain and contour lines ----
+          function drawContours(min, max) {
+            var step = (max - min) / (LEVELS + 1);
+            var k, i, j, lv, a, b, c, d, lo, hi, idx, x0, y0, x1, y1, tT, rR, bB, lL, mid, key;
+            cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            cx.clearRect(0, 0, W, H);
+            cx.lineJoin = "round";
+            function lerp(v1, v2) {
+              var dd = v2 - v1;
+              return dd === 0 ? 0.5 : (lv - v1) / dd;
+            }
+            function seg(ax, ay, bx, by) {
+              cx.moveTo(ax, ay);
+              cx.lineTo(bx, by);
+            }
+            for (k = 1; k <= LEVELS; k++) {
+              lv = min + step * k;
+              key = k % 4 === 0;
+              cx.beginPath();
+              for (j = 0; j < rows - 1; j++) {
+                for (i = 0; i < cols - 1; i++) {
+                  a = hgt[j * cols + i];
+                  b = hgt[j * cols + i + 1];
+                  d = hgt[(j + 1) * cols + i];
+                  c = hgt[(j + 1) * cols + i + 1];
+                  lo = a < b ? a : b; if (c < lo) lo = c; if (d < lo) lo = d;
+                  hi = a > b ? a : b; if (c > hi) hi = c; if (d > hi) hi = d;
+                  if (lv < lo || lv > hi) continue;
+                  idx = (a >= lv ? 8 : 0) | (b >= lv ? 4 : 0) | (c >= lv ? 2 : 0) | (d >= lv ? 1 : 0);
+                  if (idx === 0 || idx === 15) continue;
+                  x0 = i * CELL; y0 = j * CELL; x1 = x0 + CELL; y1 = y0 + CELL;
+                  tT = x0 + CELL * lerp(a, b);
+                  rR = y0 + CELL * lerp(b, c);
+                  bB = x0 + CELL * lerp(d, c);
+                  lL = y0 + CELL * lerp(a, d);
+                  switch (idx) {
+                    case 1: case 14: seg(x0, lL, bB, y1); break;
+                    case 2: case 13: seg(bB, y1, x1, rR); break;
+                    case 3: case 12: seg(x0, lL, x1, rR); break;
+                    case 4: case 11: seg(tT, y0, x1, rR); break;
+                    case 6: case 9: seg(tT, y0, bB, y1); break;
+                    case 7: case 8: seg(tT, y0, x0, lL); break;
+                    case 5:
+                      mid = (a + b + c + d) / 4;
+                      if (mid >= lv) { seg(tT, y0, x0, lL); seg(bB, y1, x1, rR); }
+                      else { seg(tT, y0, x1, rR); seg(x0, lL, bB, y1); }
+                      break;
+                    case 10:
+                      mid = (a + b + c + d) / 4;
+                      if (mid >= lv) { seg(tT, y0, x1, rR); seg(x0, lL, bB, y1); }
+                      else { seg(tT, y0, x0, lL); seg(bB, y1, x1, rR); }
+                      break;
+                  }
+                }
+              }
+              cx.lineWidth = key ? 1.3 : 1;
+              cx.strokeStyle = key ? "rgba(63,182,168,0.34)" : "rgba(230,240,238,0.09)";
+              cx.stroke();
+            }
+          }
+
+          function build() {
+            var i, j, idx, v, min = 1e9, max = -1e9, i0, i1, j0, j1;
+            cols = Math.ceil(W / CELL) + 2;
+            rows = Math.ceil(H / CELL) + 2;
+            hgt = new Float32Array(cols * rows);
+            gradX = new Float32Array(cols * rows);
+            gradY = new Float32Array(cols * rows);
+            for (j = 0; j < rows; j++) {
+              for (i = 0; i < cols; i++) {
+                v = terrain(i * CELL, j * CELL);
+                hgt[j * cols + i] = v;
+                if (v < min) min = v;
+                if (v > max) max = v;
+              }
+            }
+            for (j = 0; j < rows; j++) {
+              for (i = 0; i < cols; i++) {
+                idx = j * cols + i;
+                i0 = i > 0 ? i - 1 : 0; i1 = i < cols - 1 ? i + 1 : cols - 1;
+                j0 = j > 0 ? j - 1 : 0; j1 = j < rows - 1 ? j + 1 : rows - 1;
+                gradX[idx] = (hgt[j * cols + i1] - hgt[j * cols + i0]) / ((i1 - i0) * CELL);
+                gradY[idx] = (hgt[j1 * cols + i] - hgt[j0 * cols + i]) / ((j1 - j0) * CELL);
+              }
+            }
+            drawContours(min, max);
+          }
+
+          // ---- water particles ----
+          function sampleGrad(x, y) {
+            var fx = x / CELL, fy = y / CELL;
+            var i = fx | 0, j = fy | 0, u, v, k, w;
+            if (i < 0) i = 0; if (j < 0) j = 0;
+            if (i > cols - 2) i = cols - 2;
+            if (j > rows - 2) j = rows - 2;
+            u = fx - i; v = fy - j;
+            if (u < 0) u = 0; if (u > 1) u = 1;
+            if (v < 0) v = 0; if (v > 1) v = 1;
+            k = j * cols + i;
+            w = (1 - u) * (1 - v);
+            gsx = gradX[k] * w; gsy = gradY[k] * w;
+            w = u * (1 - v);
+            gsx += gradX[k + 1] * w; gsy += gradY[k + 1] * w;
+            w = (1 - u) * v;
+            gsx += gradX[k + cols] * w; gsy += gradY[k + cols] * w;
+            w = u * v;
+            gsx += gradX[k + cols + 1] * w; gsy += gradY[k + cols + 1] * w;
+          }
+          function spawn(p) {
+            p.x = Math.random() * W;
+            p.y = Math.random() * H;
+            p.px = p.x; p.py = p.y;
+            p.vx = 0; p.vy = 0;
+            p.age = 0;
+            p.max = 180 + Math.random() * 320;
+          }
+          function advance(p) {
+            var gm, sp, dx = 0, dy = 0;
+            sampleGrad(p.x, p.y);
+            gm = Math.sqrt(gsx * gsx + gsy * gsy);
+            if (gm > 1e-9) {
+              sp = gm * 600;
+              if (sp < 0.35) sp = 0.35;
+              if (sp > 2.4) sp = 2.4;
+              dx = (-gsx / gm) * sp;
+              dy = (-gsy / gm) * sp;
+            }
+            p.vx += (dx - p.vx) * 0.18;
+            p.vy += (dy - p.vy) * 0.18;
+            p.px = p.x; p.py = p.y;
+            p.x += p.vx; p.y += p.vy;
+            p.age++;
+          }
+          function outside(p) {
+            return p.x < 0 || p.y < 0 || p.x > W || p.y > H;
+          }
+
+          function render(fade) {
+            var i, p, n = baseCount + POOL;
+            if (fade) {
+              tx.globalCompositeOperation = "destination-out";
+              tx.fillStyle = "rgba(0,0,0,0.06)";
+              tx.fillRect(0, 0, W, H);
+              tx.globalCompositeOperation = "source-over";
+            }
+            tx.lineCap = "round";
+            tx.beginPath();
+            for (i = 0; i < active; i++) {
+              p = parts[i];
+              advance(p);
+              if (p.age >= p.max || outside(p)) { spawn(p); continue; }
+              tx.moveTo(p.px, p.py);
+              tx.lineTo(p.x, p.y);
+            }
+            tx.lineWidth = 1.3;
+            tx.strokeStyle = "rgba(63,182,168,0.6)";
+            tx.stroke();
+
+            tx.beginPath();
+            for (i = baseCount; i < n; i++) {
+              p = parts[i];
+              if (p.age >= p.max) continue;
+              advance(p);
+              if (outside(p)) { p.age = p.max; continue; }
+              tx.moveTo(p.px, p.py);
+              tx.lineTo(p.x, p.y);
+            }
+            tx.lineWidth = 1.7;
+            tx.strokeStyle = "rgba(230,240,238,0.85)";
+            tx.stroke();
+          }
+
+          function frame(t) {
+            if (!running) return;
+            raf = window.requestAnimationFrame(frame);
+            var dt = t - lastT;
+            lastT = t;
+            // Lighten the load on slow devices
+            if (dt > 26) slow++; else if (slow > 0) slow--;
+            if (slow > 40 && active > 120) {
+              active = (active * 0.65) | 0;
+              slow = 0;
+            }
+            render(true);
+          }
+          function stopLoop() {
+            running = false;
+            if (raf) window.cancelAnimationFrame(raf);
+            raf = 0;
+          }
+          function startLoop() {
+            if (stopped || reduce || running) return;
+            running = true;
+            lastT = 0;
+            raf = window.requestAnimationFrame(frame);
+          }
+
+          // ---- rainfall from pointer or touch ----
+          function rain(e) {
+            if (stopped) return;
+            var n, p;
+            for (n = 0; n < 2; n++) {
+              p = parts[baseCount + ringPos];
+              ringPos = (ringPos + 1) % POOL;
+              p.x = e.clientX + (Math.random() - 0.5) * 14;
+              p.y = e.clientY + (Math.random() - 0.5) * 14;
+              p.px = p.x; p.py = p.y;
+              p.vx = 0; p.vy = 0;
+              p.age = 0;
+              p.max = 140 + Math.random() * 160;
+            }
+            if (reduce) { render(false); }
+          }
+
+          function init() {
+            var i, total;
+            if (stopped) return;
+            stopLoop();
+            W = window.innerWidth;
+            H = window.innerHeight;
+            dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+            cC.width = cT.width = Math.round(W * dpr);
+            cC.height = cT.height = Math.round(H * dpr);
+            tx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            build();
+
+            baseCount = Math.max(160, Math.min(620, Math.round((W * H) / 2600)));
+            total = baseCount + POOL;
+            parts = [];
+            for (i = 0; i < total; i++) {
+              parts.push({ x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, age: 0, max: 0 });
+              if (i < baseCount) { spawn(parts[i]); parts[i].age = (Math.random() * parts[i].max) | 0; }
+              else parts[i].age = parts[i].max = 1;
+            }
+            active = baseCount;
+
+            // Warm up so streams are already visible on the first frame
+            for (i = 0; i < (reduce ? 260 : 70); i++) render(false);
+
+            if (!labeled) {
+              labeled = true;
+              boot.className += " has-terrain";
+            }
+            startLoop();
+          }
+
+          function onResize() {
+            window.clearTimeout(resizeTimer);
+            resizeTimer = window.setTimeout(init, 200);
+          }
+          function onVisibility() {
+            if (document.hidden) stopLoop(); else startLoop();
+          }
+
+          window.__bootStop = function () {
+            stopped = true;
+            stopLoop();
+            window.clearTimeout(resizeTimer);
+            window.removeEventListener("resize", onResize);
+            document.removeEventListener("visibilitychange", onVisibility);
+          };
+
+          boot.addEventListener("pointermove", rain);
+          boot.addEventListener("pointerdown", rain);
+          window.addEventListener("resize", onResize);
+          document.addEventListener("visibilitychange", onVisibility);
+
+          // Start just after first paint so the page appears instantly
+          window.setTimeout(init, 30);
+        } catch (err) {
+          /* the screen still works without the terrain */
+        }
+      })();
+    </script>
+
+    <!-- Browsers too old for modern JavaScript modules -->
+    <script nomodule>
+      window.__bootFail("This browser is too old to run WatershedOS. Please update it or try another browser.");
+    </script>
+    <script type="module" src="/src/main.jsx" onerror="window.__bootFail && window.__bootFail()"></script>
   </body>
 </html>
