@@ -1,8 +1,10 @@
 # Environment
 .env
-.env.local
+.env.*
+!.env.example
 *.pem
 GEE_SERVICE_ACCOUNT*.json
+*service-account*.json
 
 # Python
 backend/venv/
@@ -15,9 +17,9 @@ backend/.venv/
 *.egg
 
 # Node / frontend
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
+node_modules/
+dist/
+.vite/
 *.local
 
 # OS / IDE
@@ -28,7 +30,8 @@ Thumbs.db
 *.swp
 
 # Celery / logs
-celerybeat-schedule
+celerybeat-schedule*
+celerybeat.pid
 *.log
 
 # Data downloads (large)
