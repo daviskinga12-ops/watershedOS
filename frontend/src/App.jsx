@@ -8,7 +8,25 @@ import HealthScoreCard from './components/HealthScoreCard'
 import MapView from './components/MapView'
 import RestorationForm from './components/RestorationForm'
 import TrendChart from './components/TrendChart'
+import Wordmark from './components/Wordmark'
 import { PrivacyPage, TermsPage } from './pages/Legal'
+
+const STATUS = {
+  loading: { label: 'Loading', dot: 'bg-watershed-sand animate-pulse' },
+  ready: { label: 'Live', dot: 'bg-[#4fb58b]' },
+  error: { label: 'Offline', dot: 'bg-watershed-clay' },
+}
+
+// A single dot replaces a text status: sand pulse loading, green live, clay offline
+function StatusDot({ state }) {
+  const { label, dot } = STATUS[state]
+  return (
+    <span role="status" className="inline-flex items-center">
+      <span className={`h-2.5 w-2.5 rounded-full ${dot}`} aria-hidden="true" />
+      <span className="sr-only">{label}</span>
+    </span>
+  )
+}
 
 function Dashboard() {
   const [zones, setZones] = useState([])
@@ -40,27 +58,29 @@ function Dashboard() {
     [zones, selectedId],
   )
 
+  const state = error ? 'error' : zones.length ? 'ready' : 'loading'
+
   return (
     <div className="flex min-h-full flex-col bg-gradient-to-b from-watershed-mist via-white to-watershed-sand/40">
-      <header className="border-b border-watershed-deep/10 bg-white/70 px-4 py-4 backdrop-blur">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-watershed-deep sm:text-3xl">
-          WatershedOS
-        </h1>
-        <p className="text-sm text-watershed-deep/70">
-          Watershed degradation intelligence for East Africa
-        </p>
+      <header className="bg-watershed-deep">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
+          {/* The water in the letters rises once the zones have loaded */}
+          <Wordmark level={zones.length ? 0.72 : 0.25} className="h-10 w-auto sm:h-12" />
+          <StatusDot state={state} />
+        </div>
+        <div className="h-px bg-gradient-to-r from-transparent via-[#4fb58b]/60 to-transparent" />
       </header>
 
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 p-4">
         {error && (
-          <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p className="rounded-lg border border-watershed-clay/40 bg-watershed-clay/10 px-3 py-2 text-sm text-watershed-deep">
             {error} — is the API running at {import.meta.env.VITE_API_URL || 'http://localhost:8000'}?
           </p>
         )}
         <AlertBanner alerts={alerts} />
 
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-          <div className="h-[420px] lg:h-auto lg:min-h-[520px]">
+          <div className="h-[420px] overflow-hidden rounded-xl lg:h-auto lg:min-h-[520px]">
             <MapView zones={zones} selectedId={selectedId} onSelect={setSelectedId} />
           </div>
           <HealthScoreCard zone={selected} />
