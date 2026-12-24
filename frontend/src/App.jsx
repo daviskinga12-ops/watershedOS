@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Route, Routes } from 'react-router-dom'
-import { api } from './api'
+import { api, API_URL } from './api'
 import AlertBanner from './components/AlertBanner'
 import AttributionFooter from './components/AttributionFooter'
 import CarbonCalculator from './components/CarbonCalculator'
@@ -65,7 +65,9 @@ function Dashboard() {
       <header className="bg-watershed-deep">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
           {/* The water in the letters rises once the zones have loaded */}
-          <Wordmark level={zones.length ? 0.72 : 0.25} className="h-10 w-auto sm:h-12" />
+          <h1>
+            <Wordmark level={zones.length ? 0.72 : 0.25} className="h-10 w-auto sm:h-12" />
+          </h1>
           <StatusDot state={state} />
         </div>
         <div className="h-px bg-gradient-to-r from-transparent via-[#4fb58b]/60 to-transparent" />
@@ -74,7 +76,8 @@ function Dashboard() {
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 p-4">
         {error && (
           <p className="rounded-lg border border-watershed-clay/40 bg-watershed-clay/10 px-3 py-2 text-sm text-watershed-deep">
-            {error} — is the API running at {import.meta.env.VITE_API_URL || 'http://localhost:8000'}?
+            {error}
+            {API_URL && ` — is the API running at ${API_URL}?`}
           </p>
         )}
         <AlertBanner alerts={alerts} />
