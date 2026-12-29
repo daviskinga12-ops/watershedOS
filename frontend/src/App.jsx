@@ -32,6 +32,7 @@ function Dashboard() {
   const [zones, setZones] = useState([])
   const [alerts, setAlerts] = useState([])
   const [scores, setScores] = useState([])
+  const [scoresStatus, setScoresStatus] = useState('ready')
   const [selectedId, setSelectedId] = useState(null)
   const [error, setError] = useState('')
 
@@ -46,11 +47,26 @@ function Dashboard() {
   }, [])
 
   useEffect(() => {
-    if (!selectedId) return
+    if (!selectedId) return undefined
+    // Clear the old zone's history straight away, and ignore any answer that arrives after a newer choice
+    let current = true
+    setScores([])
+    setScoresStatus('loading')
     api
       .getScores(selectedId)
-      .then(setScores)
-      .catch(() => setScores([]))
+      .then((data) => {
+        if (!current) return
+        setScores(data)
+        setScoresStatus('ready')
+      })
+      .catch(() => {
+        if (!current) return
+        setScores([])
+        setScoresStatus('error')
+      })
+    return () => {
+      current = false
+    }
   }, [selectedId])
 
   const selected = useMemo(
@@ -90,7 +106,7 @@ function Dashboard() {
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <TrendChart scores={scores} zoneName={selected?.name} />
+          <TrendChart scores={scores} zoneName={selected?.name} status={scoresStatus} />
           <RestorationForm zones={zones} />
         </div>
 
