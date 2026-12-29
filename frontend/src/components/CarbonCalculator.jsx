@@ -1,11 +1,6 @@
 import { useState } from 'react'
+import { ACTIVITIES } from '../activities'
 import { api } from '../api'
-
-const ACTIVITIES = [
-  { value: 'planting', label: 'Planting' },
-  { value: 'gabion', label: 'Gabion' },
-  { value: 'terrace', label: 'Terrace' },
-]
 
 const LABEL = 'block text-sm font-semibold text-watershed-deep'
 const FIELD =
